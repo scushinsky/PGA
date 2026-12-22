@@ -1,0 +1,184 @@
+---
+title: "Country Music Awards"
+author: Seth Cushinsky
+date: "Due: 4/7/2024"
+output: 
+  html_document:
+    code_folding: hide
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+#Packages: 
+library(rvest)
+library(dplyr)
+library(readr)
+library(kableExtra)
+library(ggplot2)
+library(tidyr)
+library(patchwork)
+```
+
+# Introduction 
+
+As a really big country music fan, I thought it would be something very interesting to do. My data set has 7 variables (Year, Entertainer of the Year, Male Vocalist of the Year, Female Vocalist of the Year, New Artist of the Year, Song of the Year, Album of the Year), and 57 observations (the awards dates back 57 years). The data comes from Wikipedia (https://en.wikipedia.org/wiki/Country_Music_Association_Awards). My question of interest is how often each artist won their respective reward by gender.
+
+
+```{r}
+Country_Music_Association_Awards <- "https://en.wikipedia.org/wiki/Country_Music_Association_Awards" %>%
+  read_html() %>%
+  html_nodes("table")
+
+CMA_Awards_raw <- Country_Music_Association_Awards %>%
+  purrr::pluck(4) %>%
+  html_table()
+
+```
+
+
+# Data Management 
+
+The first thing I am doing is putting the CMA_Awards_raw data frame into a new data frame called CMA_Awards. I am making a new data frame at this time so that I can remember what the original data frame looks like. The second thing I am doing is renaming the columns to shorter names. I am doing this because it is easier to type shorter than longer. Within the CMA_Awards data frame, in the column of Song, there were dashes that needed removing in order for the code to work. What the mutate function is doing is removing all those dashes in the column of Song. Finally, within this string of data, is a function called separate_wider_delim. What that function is doing is splitting the Song column and separating the Artist and Song name within that column.
+
+Another thing I am doing is pivoting the CMA_Awards data frame into pivot_longer. What pivot_longer is doing is increasing the number of rows while decreasing the number of columns. For this, I made an argument called CMA_Awards_long to clearly distinguish between the other arguments. In this case, I am combining the columns of Entertainer, Male_Vocalist, Female_Vocalist, New_Artist, Song, and Album. The new names of the columns are Year, Award, and Winner. What the filter function is doing at the end of this chunk of code is not having Best_Song and Album as part of the table because those objects are not related to artists.
+
+The last chunk of code is summarizing CMA_Awards_long. The purpose of this code is creating the summarize of the wins among each artist. The thing that the summarize function is doing is creating three new column and it is sorted by the artist. The last thing this is doing is organizing the number of wins in a descending order.
+
+```{r}
+
+CMA_Awards <- CMA_Awards_raw %>%
+  rename(Song = `Song of the Year`,
+         Album = `Album of the Year`,
+         New_Artist = `New Artist of the Year(Horizon Award)`,
+         Female_Vocalist = `Female Vocalist of the Year`,
+         Male_Vocalist = `Male Vocalist of the Year`,
+         Entertainer = `Entertainer of the Year`) %>%
+  mutate(`Song` = gsub('"', "", `Song`),
+         `Song` = gsub("—", "–", `Song`),
+         `Song` = gsub("-", "–", `Song`)) %>%
+  separate_wider_delim(`Song`, delim = " – ", names = c("BestSong_Artist", "Best_Song")) 
+
+CMA_Awards_long <- CMA_Awards %>%
+  pivot_longer(cols = Entertainer:Album,
+               names_to = "Award",
+               values_to = "Winner") %>%
+  filter(Award != "Best_Song", Award != "Album")
+
+CMA_sum <- CMA_Awards_long %>%
+  summarize(Wins = n(),
+            Wins_Entertainer = sum(Award == "Entertainer"),
+            Wins_Male = sum(Award == "Male_Vocalist"),
+            Wins_Female = sum(Award == "Female_Vocalist"),
+            .by = Winner) %>%
+  arrange(desc(Wins))
+
+```
+
+
+
+# Descriptive Statistics  
+
+I created a new variable called CMA_sum_M. Then, I used the summarize function to summarize the Wins_Male for the minimum, maximum, average, and standard deviation. I did the same thing when I created CMA_sum_F.
+
+```{r}
+
+CMA_sum_M <- summarize(CMA_sum,
+                       count = n(),
+                     min_Wins_Male = min(Wins_Male), 
+                     max_Wins_Male = max(Wins_Male), 
+                     avg_Wins_Male = mean(Wins_Male), 
+                     sd_Wins_Male = sd(Wins_Male))
+CMA_sum_M
+
+
+CMA_sum_F <- summarize(CMA_sum,
+                       count = n(),
+                     min_Wins_Female = min(Wins_Female), 
+                     max_Wins_Female = max(Wins_Female), 
+                     avg_Wins_Female = mean(Wins_Female), 
+                     sd_Wins_Female = sd(Wins_Female))
+CMA_sum_F
+
+```
+
+
+
+# Data Visualization  
+
+I created three different kinds of visually appealing and informative graphs. I made a couple of bar graphs. The first graph I made is about the male winners and how many best male artist awards they have gotten. The second bar graph I created is relating the female winners to the best female vocalist award. The third graph I created was a boxplot relating wins to gender. I wanted to show how many wins the males and females got separately and on one graph.
+
+```{r}
+
+CMA_Male <- filter(CMA_sum, Wins_Male > 0) %>% 
+  select(Winner:Wins, Wins_Male)
+A <- ggplot(data = head(CMA_Male, n = 10)) +
+  geom_col(aes(x = Wins_Male, y = reorder(Winner, Wins_Male))) +
+  labs(title = "A - The Male Comparison Of Winners With Wins",
+       caption = "Created by Seth Cushinsky",
+       x = "Wins_Male",
+       y = "Winner") +
+  scale_x_continuous(expand = expansion(mult = c(0,0.1))) +
+  theme_linedraw() +
+  theme(plot.background = element_rect(fill = "darkgoldenrod1"),
+        panel.background = element_rect(fill = "chartreuse"),
+        panel.grid = element_line(color = "chocolate"),
+        plot.title = element_text(color = "blue"))
+
+
+
+CMA_Female <- filter(CMA_sum, Wins_Female > 0) %>%
+  select(Winner:Wins, Wins_Female)
+B <- ggplot(data = head(CMA_Female, n = 10)) +
+  geom_col(aes(x = Wins_Female, y = reorder(Winner, Wins_Female))) +
+  labs(title = "B - The Female Comparison Of Winners With Wins",
+       caption = "Created by Seth Cushinsky",
+       x = "Wins_Female",
+       y = "Winner") +
+  scale_x_continuous(expand = expansion(mult = c(0,0.1))) +
+  theme_linedraw() +
+  theme(plot.background = element_rect(fill = "green"),
+        panel.background = element_rect(fill = "goldenrod"),
+        panel.grid = element_line(color = "khaki"),
+        plot.title = element_text(color = "firebrick"))
+
+
+CMA_Male <- CMA_Male %>%
+  rename(`Wins_Gender` = Wins_Male) %>%
+  mutate(Gender = "Male")
+
+CMA_Female <- CMA_Female %>%
+  rename(`Wins_Gender` = Wins_Female) %>%
+  mutate(Gender = "Female")
+
+CMA_both <- rbind(CMA_Male, CMA_Female)
+
+
+C <- ggplot(data = CMA_both) +
+  geom_boxplot(aes(x = Gender,
+                   y = Wins,
+                   fill = Gender),
+               color = "blue") +
+  labs(title = "C - Boxplot by Gender",
+       caption = "Created by Seth Cushinsky",
+       x = "Wins_Gender",
+       y = "Number of Wins") +
+  scale_fill_manual(values = c("lightgreen", "lightblue")) +
+  theme_light() +
+  theme(plot.background = element_rect(fill = "gold"),
+        panel.background = element_rect(fill = "cyan"),
+        panel.grid = element_line(color = "chocolate"),
+        plot.title = element_text(color = "dodgerblue"),
+        legend.background = element_rect(fill = "azure"))
+
+
+A / (B + C)
+
+```
+
+
+
+# Conclusion  
+
+One takeaway is that there are more of a range of male winners than female winners. There could also be selection bias. Since I am using the first 10 artists for male and the first 10 artists for female, this could cause selection bias.
+
